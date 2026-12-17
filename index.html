@@ -24,6 +24,7 @@ textarea{width:100%;resize:vertical;cursor:text}.g{display:grid;grid-template-co
 <div class="bar"><button class="p" id="play">▶ Play</button><button id="exp">⏺ Record video</button><button id="dlb" hidden>⬇ Download video</button><select id="fmt"><option value="mp4">MP4 (if supported)</option><option value="webm">WebM (most reliable)</option></select><button class="p" id="story">✨ Story → Scenes</button><button id="add">＋ Scene</button></div>
 <div class="bar"><label class="b">🎵 Audio<input type="file" id="aud" accept="audio/*" hidden></label><button id="sv">💾 Save + Post kit</button><label class="b">📂 Open<input type="file" id="op" accept=".json" hidden></label></div>
 <div class="bar"><button id="auto">⏱ Auto-time scenes</button><button id="cv2">🖼 Cover</button><label class="b"><input type="checkbox" id="sz"> Safe zones</label></div><div id="msg"></div>
+<video id="pv" controls playsinline style="display:none;width:100%;max-width:300px;margin:8px auto;border-radius:12px"></video>
 <details id="nv"><summary>🎙 Narration (one voice for the whole video)</summary>
 <div class="card">
 <div class="bar"><button class="p" id="go1">🚀 One tap: voice + video</button><button id="nvtest">🔊 Test voice</button></div>
@@ -295,12 +296,12 @@ async function dl(name,data,ok){let d=null;try{d=window.claude?await claude.use(
 $('sv').onclick=async()=>{await dl('story-project.json',JSON.stringify({cast,scenes,w:$('ch').value}),'Project saved.');kit()};
 $('op').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.scenes)||!Array.isArray(j.cast)||!j.scenes.length||!j.cast.length)throw 0;cast=j.cast;scenes=j.scenes.map(x=>S('',x));$('ch').value=j.w||'';ui();t=0;draw(0);$('msg').textContent='Project opened.'}catch(x){$('msg').textContent='That file isn’t a valid project.'}};
 let lastBlob=null,lastName='',wl=null,t0=0;
-$('exp').onclick=async()=>{const m=$('msg');if(!window.MediaRecorder||!cv.captureStream){m.textContent='This browser can’t record video. Try Chrome on a computer or Android.';return}
+$('exp').onclick=async()=>{const m=$('msg');if(exporting||(rec&&rec.state==='recording')){m.textContent='Already recording. Please wait for it to finish.';return}if(!window.MediaRecorder||!cv.captureStream){m.textContent='This browser can’t record video. Try Chrome on a computer or Android.';return}
  const want=$('fmt').value==='mp4'?['video/mp4;codecs=avc1','video/mp4']:[],mime=[...want,'video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(x=>MediaRecorder.isTypeSupported(x));if(!mime){m.textContent='Video recording isn’t supported here.';return}
- const st=cv.captureStream(30);ensureAC();ac.resume();dest.stream.getAudioTracks().forEach(x=>st.addTrack(x));chunks=[];
- rec=new MediaRecorder(st,{mimeType:mime,videoBitsPerSecond:4e6});rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const st=cv.captureStream(30);ensureAC();ac.resume();dest.stream.getAudioTracks().forEach(x=>st.addTrack(x));const mine=[];chunks=mine;
+ rec=new MediaRecorder(st,{mimeType:mime,videoBitsPerSecond:3e6});rec.ondataavailable=e=>{if(e.data&&e.data.size)mine.push(e.data)};
  const mp=mime.startsWith('video/mp4');
- rec.onstop=()=>{exporting=false;try{if(wl)wl.release()}catch(e){}wl=null;const sec=(performance.now()-t0)/1000;lastBlob=new Blob(chunks,{type:mp?'video/mp4':'video/webm'});lastName='story-reel.'+(mp?'mp4':'webm');$('dlb').hidden=false;
+ rec.onstop=()=>{exporting=false;try{if(wl)wl.release()}catch(e){}wl=null;const sec=(performance.now()-t0)/1000;lastBlob=new Blob(mine,{type:mp?'video/mp4':'video/webm'});try{const pv=$('pv');pv.src=URL.createObjectURL(lastBlob);pv.style.display='block'}catch(e){}lastName='story-reel.'+(mp?'mp4':'webm');$('dlb').hidden=false;
   m.textContent=sec<total*.9?'Recording stopped early ('+Math.round(sec)+'s of '+Math.round(total)+'s). Keep this screen open and record again, then tap Download.':'Done! Tap “Download video” to save it.'};
  try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen')}catch(e){}
  exporting=true;t=0;t0=performance.now();go();rec.start(1000)};
